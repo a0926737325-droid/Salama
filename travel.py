@@ -1,102 +1,186 @@
-import streamlit as st
-import pandas as pd
-from datetime import datetime
+import React, { useState, useCallback } from 'react';
+import { 
+  View, 
+  Text, 
+  StyleSheet, 
+  FlatList, 
+  TouchableOpacity, 
+  SafeAreaView, 
+  StatusBar 
+} from 'react-native';
 
-# ==========================================
-# 1. 系統設定 (遵循 10-3.APP介面 憲法)
-# ==========================================
-st.set_page_config(
-    page_title="南溪輕旅行：炊事組任務系統",
-    page_icon="🍳",
-    layout="centered"
-)
+/**
+ * 🛠️ 10-1.APP代碼底層架構 (Code-CRF v9.0) 實作
+ * 核心任務：炊事組行程調度與母語文化整合
+ */
 
-# ==========================================
-# 2. 大地色系 UI 視覺 (遵循 10-3 視覺規範)
-# ==========================================
-st.markdown("""
-    <style>
-    .stApp {
-        background-color: #F5F5DC; /* 大地米色 */
-        color: #4B3621 !important; /* 深咖啡字 */
-    }
-    .task-card {
-        background-color: #E9DCC9;
-        padding: 15px;
-        border-radius: 10px;
-        border-left: 5px solid #8B4513;
-        margin-bottom: 10px;
-    }
-    .status-tag {
-        background-color: #6B8E23; /* 橄欖綠 */
-        color: white;
-        padding: 2px 8px;
-        border-radius: 5px;
-        font-size: 12px;
-    }
-    .highlight {
-        color: #8B4513;
-        font-weight: bold;
-    }
-    </style>
-    """, unsafe_allow_html=True)
+// 1. 根據圖檔定義行程數據 (符合遍歷性原則：確保數據結構穩定)
+const COOKING_DATA = [
+  { 
+    id: '1', 
+    time: '15:30', 
+    title: '營地建設', 
+    desc: '炊事區配置與裝備清點', 
+    instructor: 'Falahan (黃曙珍)',
+    isEssential: true 
+  },
+  { 
+    id: '2', 
+    time: '16:00', 
+    title: '食材處理', 
+    desc: '去鱗、清洗、內臟處理', 
+    vocab: 'foting (魚) / kalang (螃蟹)',
+    instructor: 'Falahan (黃曙珍)',
+    isEssential: true 
+  },
+  { 
+    id: '3', 
+    time: '17:00', 
+    title: '無具野炊', 
+    desc: '生火、石煮法或竹筒料理', 
+    instructor: 'Falahan (黃曙珍)',
+    isEssential: true 
+  },
+  { 
+    id: '4', 
+    time: '18:30', 
+    title: '部落晚宴', 
+    desc: '共食文化體驗與分享', 
+    isEssential: false 
+  }
+];
 
-# ==========================================
-# 3. 炊事核心邏輯 (依據上傳行程表嚴格設計)
-# ==========================================
-st.title("🍳 南溪輕旅行：炊事組執行指南")
-st.write("系統版本：Code-CRF v9.0 | 核心任務：南溪風味餐點準時供膳與食材保鮮")
+// 2. UIUX-CRF v9.0 大地色系主題配置
+const COLORS = {
+  primary: '#5D4037',    // 深土棕 (決策核心)
+  secondary: '#8D6E63',  // 淺土棕 (輔助)
+  background: '#EFEBE9', // 溫潤沙皮底色
+  accent: '#006064',     // 海洋深青 (文化標註色)
+  card: '#FFFFFF',       // 卡片純淨白
+  textMain: '#2D2D2D',   // 高對比閱讀黑
+  completed: '#BDBDBD'   // 已完成狀態灰
+};
 
-# --- 嚴格對照行程表之數據結構 ---
-itinerary = {
-    "Day 1: 11月18日 - 啟程與迎賓晚宴": [
-        {"時間": "12:30 - 13:30", "任務": "午餐供膳 (長濱鄉農會集合後)", "說明": "確保旅客抵達南溪的第一餐快速就緒，同步核對後續冷鏈食材數量。"},
-        {"時間": "13:30 - 15:30", "任務": "晚宴備料 (旅客苦茶林導覽期間)", "說明": "利用旅客採果體驗時間，處理南溪風味晚餐的生鮮肉類與在地蔬菜。"},
-        {"時間": "15:30 - 17:30", "任務": "風味餐烹調 (旅客苦茶油DIY期間)", "說明": "監控火侯，準備將部落特色元素（如苦茶油）融入晚宴菜餚中。"},
-        {"時間": "17:30 - 19:00", "任務": "南溪風味晚餐供膳", "說明": "主餐供膳，掌控出菜節奏並維持菜餚溫度。"},
-        {"時間": "19:00 - 20:00", "任務": "晚會茶水供應與場地清理", "說明": "提供營火晚會所需飲品，同步進行晚餐碗盤清洗與環境復原。"},
-        {"時間": "20:00 - 休息", "任務": "食材封存與冷鏈安檢", "說明": "廚餘確實密封防範野生動物，確認行動冰箱電力以保障明日食材。"}
-    ],
-    "Day 2: 11月19日 - 溯溪與賦歸": [
-        {"時間": "07:30 - 08:30", "任務": "活力早餐供膳", "說明": "提早起床準備溫熱飲品與高碳水早餐，為旅客接下來的溯溪儲備體力。"},
-        {"時間": "08:30 - 10:00", "任務": "午餐備料與漁獲接收準備", "說明": "旅客進行溯溪與抓蝦捕魚，炊事組需備妥對應的處理器具，準備接收與清洗帶回的 foting 與 kalang。"},
-        {"時間": "10:00 - 11:30", "任務": "南溪風味午餐烹調 (旅客射箭期間)", "說明": "將早上的漁獲或預備之生鮮食材進行烹調，確保午餐準時出餐。"},
-        {"時間": "11:30 - 13:00", "任務": "南溪風味午餐供膳", "說明": "拔營前的最後一餐，控管份量，減少剩食產生。"},
-        {"時間": "13:00 - 賦歸", "任務": "裝備清點與環境還原", "說明": "鍋碗瓢盆徹底乾燥收納，落實無痕山林，帶著滿滿回憶撤收。"}
-    ]
+export default function CookingScheduleApp() {
+  const [tasks, setTasks] = useState(COOKING_DATA);
+
+  // 🏃‍♀️ 紅皇后監測：使用 useCallback 避免不必要的 Re-render
+  const toggleTask = useCallback((id) => {
+    setTasks(prev => prev.map(task => 
+      task.id === id ? { ...task, completed: !task.completed } : task
+    ));
+  }, []);
+
+  const renderItem = ({ item }) => (
+    <TouchableOpacity 
+      style={[styles.card, item.completed && styles.cardDone]} 
+      onPress={() => toggleTask(item.id)}
+      activeOpacity={0.8}
+    >
+      {/* 10-3: 轉換心臟區 (左側時間軸) */}
+      <View style={styles.timeTracker}>
+        <Text style={[styles.timeText, item.completed && styles.textDone]}>{item.time}</Text>
+        <View style={[styles.dot, item.completed && styles.dotDone]} />
+      </View>
+
+      {/* 任務內容區 */}
+      <View style={styles.content}>
+        <Text style={[styles.title, item.completed && styles.textDone]}>{item.title}</Text>
+        <Text style={styles.desc}>{item.desc}</Text>
+        
+        {/* 文化/教育層級 (MVP Testing) */}
+        {item.vocab && (
+          <View style={styles.vocabBadge}>
+            <Text style={styles.vocabText}>🐚 母語標記：{item.vocab}</Text>
+          </View>
+        )}
+        
+        {item.instructor && (
+          <Text style={styles.instructorText}>👨‍🏫 講師：{item.instructor}</Text>
+        )}
+      </View>
+
+      {/* 10-3: 極致剝奪摩擦力 (大型點擊勾選區) */}
+      <View style={[styles.checkbox, item.completed && styles.checkboxActive]}>
+        {item.completed && <Text style={styles.checkMark}>✓</Text>}
+      </View>
+    </TouchableOpacity>
+  );
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="light-content" />
+      
+      {/* Header 採用大地色系 */}
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>海～我們的冰箱</Text>
+        <Text style={styles.headerSubtitle}>炊事組：文化採集與烹調行程</Text>
+      </View>
+
+      <FlatList
+        data={tasks}
+        renderItem={renderItem}
+        keyExtractor={item => item.id}
+        contentContainerStyle={styles.listPadding}
+      />
+    </SafeAreaView>
+  );
 }
 
-# ==========================================
-# 4. 交互介面渲染
-# ==========================================
-tabs = st.tabs(["📅 第一天", "📅 第二天", "📦 炊事資產監控"])
-
-for i, (day, tasks) in enumerate(itinerary.items()):
-    with tabs[i]:
-        st.subheader(day)
-        for t in tasks:
-            st.markdown(f"""
-            <div class="task-card">
-                <span class="status-tag">{t['時間']}</span>
-                <div style="font-weight:bold; font-size:18px; margin-top:5px;">{t['任務']}</div>
-                <div style="font-size:14px; color:#5D4037;">💡 指引：{t['說明']}</div>
-            </div>
-            """, unsafe_allow_html=True)
-
-with tabs[2]:
-    st.subheader("🛠️ 資源與安全校準 (Tier 1 核心)")
-    col1, col2 = st.columns(2)
-    with col1:
-        st.metric(label="瓦斯殘量預估", value="80%", delta="-20%")
-        st.checkbox("南溪山驛站水源確認")
-    with col2:
-        st.metric(label="冷鏈溫度", value="3°C", delta="穩定")
-        st.checkbox("廢棄物分類區就緒")
-
-# ==========================================
-# 5. 資源整合憲法 
-# ==========================================
-st.divider()
-with st.expander("🛡️ 炊事安全與備援協議 (Meta-Rules)"):
-    st.warning("1. 遍歷性原則：若遇生水污染風險，強制執行 Hard Stop，改用儲備飲用水進行烹飪。")
-    st.info("2. 紅皇后監測：持續更新在地食材與溪流漁獲的新鮮度，優先處理易腐敗品。")
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.background },
+  header: { 
+    backgroundColor: COLORS.primary, 
+    padding: 25, 
+    borderBottomLeftRadius: 30, 
+    borderBottomRightRadius: 30,
+    elevation: 10 
+  },
+  headerTitle: { fontSize: 24, fontWeight: 'bold', color: '#FFF' },
+  headerSubtitle: { fontSize: 14, color: '#D7CCC8', marginTop: 5 },
+  listPadding: { padding: 16 },
+  card: {
+    backgroundColor: COLORS.card,
+    borderRadius: 15,
+    padding: 16,
+    marginBottom: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    // 10-4: 增加視覺陰影 (穩定度感)
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 5,
+    elevation: 3
+  },
+  cardDone: { backgroundColor: '#F5F5F5' },
+  timeTracker: { alignItems: 'center', marginRight: 15, width: 50 },
+  timeText: { fontSize: 16, fontWeight: 'bold', color: COLORS.primary },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.secondary, marginTop: 5 },
+  dotDone: { backgroundColor: COLORS.completed },
+  content: { flex: 1 },
+  title: { fontSize: 18, fontWeight: '700', color: COLORS.textMain },
+  desc: { fontSize: 14, color: '#666', marginTop: 2 },
+  vocabBadge: { 
+    backgroundColor: '#E0F2F1', 
+    paddingHorizontal: 8, 
+    paddingVertical: 4, 
+    borderRadius: 5, 
+    marginTop: 8,
+    alignSelf: 'flex-start'
+  },
+  vocabText: { color: COLORS.accent, fontSize: 12, fontWeight: '600' },
+  instructorText: { fontSize: 12, color: COLORS.secondary, marginTop: 5, fontStyle: 'italic' },
+  checkbox: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 2,
+    borderColor: COLORS.primary,
+    justifyContent: 'center',
+    alignItems: 'center'
+  },
+  checkboxActive: { backgroundColor: COLORS.primary },
+  checkMark: { color: '#FFF', fontWeight: 'bold' },
+  textDone: { color: COLORS.completed, textDecorationLine: 'line-through' }
+});
